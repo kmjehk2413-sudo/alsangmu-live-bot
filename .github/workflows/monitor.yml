@@ -1,0 +1,122 @@
+name: Alsangmu Live Auto Briefing
+
+on:
+  # cron-job.org 외부 스케줄러(정시 10분 간격) 및 깃허브 수동 실행으로 즉시 트리거됨
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: '특정 유튜브 영상 URL 직접 분석 (비워두면 최신 종료 라이브 자동 감지)'
+        required: false
+        default: ''
+
+# 동시 실행으로 인한 중복 발송 및 git push 충돌 원천 방지
+concurrency:
+  group: alsangmu-live-monitor
+  cancel-in-progress: false
+
+# 레포지토리에 처리 기록을 자동 커밋/푸시하기 위한 최소 권한 (Issues는 비활성화됨)
+permissions:
+  contents: write
+
+jobs:
+  check-and-brief:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: 파이썬 3.12 환경 구성
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: 필수 패키지 설치
+        run: |
+          python -m pip install --upgrade pip
+          pip install -U -r requirements.txt
+
+      - name: 필수 시크릿 설정 점검
+        env:
+          INPUT_VIDEO_URL: ${{ inputs.video_url }}
+          ISSUE_NOTIFY_TOKEN: ${{ secrets.ISSUE_NOTIFY_TOKEN }}
+          ISSUE_NOTIFY_REPO: ${{ secrets.ISSUE_NOTIFY_REPO }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_T || vars.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || vars.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$INPUT_VIDEO_URL" ]; then
+            if [ -z "$GEMINI_API_KEY" ]; then
+              echo "::error::GitHub Secrets에 GEMINI_API_KEY가 등록되어 있지 않습니다!"
+              exit 1
+            fi
+            if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+              echo "::error::GitHub Secrets에 TELEGRAM_BOT_TOKEN 또는 TELEGRAM_CHAT_ID가 비어 있습니다!"
+              exit 1
+            fi
+            echo "직접 분석 모드 필수 시크릿 확인 완료!"
+          else
+            if [ -z "$ISSUE_NOTIFY_TOKEN" ] || [ -z "$ISSUE_NOTIFY_REPO" ]; then
+              echo "::error::GitHub Secrets에 ISSUE_NOTIFY_TOKEN 또는 ISSUE_NOTIFY_REPO가 등록되어 있지 않습니다!"
+              exit 1
+            fi
+            echo "감지 전용 모드 필수 시크릿 확인 완료!"
+          fi
+
+      - name: 라이브 종료 감지 및 상세 브리핑 실행
+        env:
+          PYTHONUTF8: '1'
+          INPUT_VIDEO_URL: ${{ inputs.video_url }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || vars.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || vars.GEMINI_MODEL || 'gemini-3.8-flash' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_T || vars.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || vars.TELEGRAM_CHAT_ID }}
+          CHANNEL_STREAMS_URL: ${{ secrets.CHANNEL_STREAMS_URL || vars.CHANNEL_STREAMS_URL || 'https://www.youtube.com/@rsangmoo/streams' }}
+          YOUTUBE_COOKIES: ${{ secrets.YOUTUBE_COOKIES || vars.YOUTUBE_COOKIES }}
+          ISSUE_NOTIFY_TOKEN: ${{ secrets.ISSUE_NOTIFY_TOKEN }}
+          ISSUE_NOTIFY_REPO: ${{ secrets.ISSUE_NOTIFY_REPO }}
+          ISSUE_MENTION_USER: ${{ secrets.ISSUE_MENTION_USER }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -n "$INPUT_VIDEO_URL" ]; then
+            echo "지정된 영상 직접 분석 실행"
+            python main.py --url "$INPUT_VIDEO_URL"
+          else
+            echo "유튜브 라이브 종료 감지만 실행 (감지 시 Private 알림 저장소로 Gmail 알림 발송)..."
+            python main.py --detect-only
+          fi
+
+      - name: 처리 기록 깃허브에 저장 (Git Push)
+        if: always()
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "Alsangmu Bot"
+          git rm -rf --ignore-unmatch data/bot.log __pycache__ || true
+          rm -rf data/bot.log __pycache__
+          if [ -f data/processed_videos.json ]; then
+            git add data/processed_videos.json
+          fi
+          if git diff --staged --quiet; then
+            echo "새로 저장할 변경 사항이 없어 커밋하지 않습니다."
+          else
+            git commit -m "Auto-Archive: update processed_videos [skip ci]"
+            git checkout -- .
+            pushed=0
+            for i in 1 2 3; do
+              if git pull --rebase --autostash -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+                pushed=1
+                break
+              fi
+              echo "Git push 재시도 ($i/3)..."
+              git rebase --abort 2>/dev/null || true
+              git checkout -- .
+              sleep 2
+            done
+            if [ "$pushed" -ne 1 ]; then
+              echo "::error::GitHub 저장소로 처리 기록 푸시에 실패했습니다."
+              exit 1
+            fi
+          fi
