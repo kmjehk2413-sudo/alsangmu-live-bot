@@ -508,5 +508,11 @@
     "processed_at": "2026-12-24T16:42:40.704112+00:00",
     "status": "notified_email",
     "source": "auto"
+  },
+  "nhdW0OzQrTs": {
+    "title": "지표추적자 (1227 일)",
+    "processed_at": "2026-12-27T11:15:47.823914+00:00",
+    "status": "notified_email",
+    "source": "auto"
   }
 }
