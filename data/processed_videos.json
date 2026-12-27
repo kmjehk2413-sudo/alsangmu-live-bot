@@ -514,5 +514,11 @@
     "processed_at": "2026-12-27T11:15:47.823914+00:00",
     "status": "notified_email",
     "source": "auto"
+  },
+  "VspiAdVTTHU": {
+    "title": "당일전략 (1228 월)",
+    "processed_at": "2026-12-27T23:50:48.191047+00:00",
+    "status": "notified_email",
+    "source": "auto"
   }
 }
