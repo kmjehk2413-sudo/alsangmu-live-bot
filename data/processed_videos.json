@@ -532,5 +532,11 @@
     "processed_at": "2026-12-29T00:01:04.479829+00:00",
     "status": "notified_email",
     "source": "auto"
+  },
+  "PDrqXqBfeo0": {
+    "title": "지표추적자 (1229 화)",
+    "processed_at": "2026-12-29T11:01:07.254981+00:00",
+    "status": "notified_email",
+    "source": "auto"
   }
 }
