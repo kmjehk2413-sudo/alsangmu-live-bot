@@ -544,5 +544,11 @@
     "processed_at": "2026-12-30T00:01:13.327381+00:00",
     "status": "notified_email",
     "source": "auto"
+  },
+  "2OSnQamqewQ": {
+    "title": "지표추적자 (1230 수)",
+    "processed_at": "2026-12-30T11:01:07.529715+00:00",
+    "status": "notified_email",
+    "source": "auto"
   }
 }
