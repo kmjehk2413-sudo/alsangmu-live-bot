@@ -538,5 +538,11 @@
     "processed_at": "2026-12-29T11:01:07.254981+00:00",
     "status": "notified_email",
     "source": "auto"
+  },
+  "VNa5jZzNGkA": {
+    "title": "당일전략 (1230 수)",
+    "processed_at": "2026-12-30T00:01:13.327381+00:00",
+    "status": "notified_email",
+    "source": "auto"
   }
 }
